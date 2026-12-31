@@ -15,7 +15,7 @@
     $('ncards').append(b);
   });
   const fromLink = new URLSearchParams(location.search).get('s');
-  if (fromLink) $('code').value = fromLink.replace(/\D/g, '').slice(0, 4);
+  if (fromLink) { $('code').value = fromLink.replace(/\D/g, '').slice(0, 4); $('create').hidden = $('or').hidden = true; }
 
   const fail = msg => { $('err').textContent = msg; };
   const player = () => ({ name: $('name').value.trim(), cards: Array.from({ length: ncards }, Tombola.cartella), ts: Date.now() });
@@ -76,6 +76,7 @@
     if (stop) stop();
     stop = null; room = null; save('room', ''); queue = [];
     history.replaceState(null, '', location.pathname);
+    $('create').hidden = $('or').hidden = false;
     $('home').hidden = false; $('game').hidden = true; $('code').value = '';
     fail(msg || '');
     if (lock) { lock.release(); lock = null; }
