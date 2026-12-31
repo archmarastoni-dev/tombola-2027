@@ -66,5 +66,6 @@
   }
   const clear = () => { parts = []; cx.clearRect(0, 0, cv.width, cv.height); };
   addEventListener("resize", clear);
-  window.FX = { unlock, sound, prize, clear };
+  const click = () => tone(300 + Math.random() * 500, 0, .05, 'square', .03);
+  window.FX = { unlock, sound, prize, clear, click };
 })();

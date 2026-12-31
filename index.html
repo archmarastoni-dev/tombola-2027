@@ -12,10 +12,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
+<div id="mix" hidden><canvas role="img" aria-label="Estrazione in corso"></canvas></div>
 <div id="offline" hidden>Connessione persa: mi ricollego…</div>
 
 <main id="home" class="screen">
@@ -32,6 +33,7 @@
   </div>
   <p class="or" id="or">oppure</p>
   <button id="create" class="btn green">Crea una tombola</button>
+  <label id="bancoRow" class="check"><input type="checkbox" id="banco"> Se la creo io, faccio solo da banco (senza cartelle)</label>
   <p id="err" role="alert"></p>
 </main>
 
@@ -69,6 +71,8 @@
     </div>
     <fieldset id="settings" class="card">
       <legend>Impostazioni</legend>
+      <label><input type="checkbox" id="optBanco"> Faccio solo da banco, senza cartelle</label>
+      <label><input type="checkbox" id="optAnim"> Animazione dei bussolotti</label>
       <label><input type="checkbox" id="optVoice"> Il tabellone legge i numeri</label>
       <label><input type="checkbox" id="optSmorfia"> Mostra la smorfia</label>
       <button id="again" class="btn red">Nuova partita</button>
@@ -92,7 +96,8 @@
 <script src="vendor/firebase-database-compat.js"></script>
 <script src="game.js"></script>
 <script src="store.js"></script>
-<script src="effects.js"></script>
-<script src="app.js?v=2"></script>
+<script src="effects.js?v=3"></script>
+<script src="mix.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

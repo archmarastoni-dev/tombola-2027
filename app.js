@@ -15,10 +15,14 @@
     $('ncards').append(b);
   });
   const fromLink = new URLSearchParams(location.search).get('s');
-  if (fromLink) { $('code').value = fromLink.replace(/\D/g, '').slice(0, 4); $('create').hidden = $('or').hidden = true; }
+  const hostHome = show => ['create', 'or', 'bancoRow'].forEach(id => $(id).hidden = !show);
+  $('banco').checked = load('banco') === '1';
+  $('banco').onchange = e => save('banco', e.target.checked ? '1' : '');
+  if (fromLink) { $('code').value = fromLink.replace(/\D/g, '').slice(0, 4); hostHome(false); }
 
   const fail = msg => { $('err').textContent = msg; };
-  const player = () => ({ name: $('name').value.trim(), cards: Array.from({ length: ncards }, Tombola.cartella), ts: Date.now() });
+  const newCards = k => Array.from({ length: k }, Tombola.cartella);
+  const player = (k = ncards) => ({ name: $('name').value.trim(), cards: newCards(k), ts: Date.now() });
 
   async function enter(action) {
     if (busy) return;
@@ -42,7 +46,7 @@
     do {
       c = String(1000 + Tombola.rnd(9000));
       try {
-        await Store.create(c, { host: uid, created: Date.now(), round: 1, opts: { voice: true, smorfia: true }, players: { [uid]: player() } });
+        await Store.create(c, { host: uid, created: Date.now(), round: 1, opts: { voice: true, smorfia: true, anim: true }, players: { [uid]: player($('banco').checked ? 0 : ncards) } });
         break;
       } catch (e) { if (++tries > 4) throw e; }
     } while (true);
@@ -68,7 +72,7 @@
     const q = qrcode(0, 'M'); q.addData(inviteUrl()); q.make();
     $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
     showTab('mine');
-    stop = Store.watch(c, render, () => leave('Non riesco a leggere questa stanza.'));
+    stop = Store.watch(c, incoming, () => leave('Non riesco a leggere questa stanza.'));
   }
   const inviteUrl = () => location.origin + location.pathname + '?s=' + code;
 
@@ -76,10 +80,29 @@
     if (stop) stop();
     stop = null; room = null; save('room', ''); queue = [];
     history.replaceState(null, '', location.pathname);
-    $('create').hidden = $('or').hidden = false;
+    hostHome(true); endMix();
     $('home').hidden = false; $('game').hidden = true; $('code').value = '';
     fail(msg || '');
     if (lock) { lock.release(); lock = null; }
+  }
+
+  /* prima l'animazione, poi il numero compare su cartelle e tabellone */
+  let latest = null, mixing = false;
+  function endMix() { Mix.stop(); mixing = false; }
+  function incoming(r) {
+    latest = r;
+    if (mixing) {
+      if (r && r.round === room.round && (r.players || {})[uid]) return;
+      endMix();
+    }
+    const n = r && (r.drawn || []).length;
+    const fresh = room && r && seen !== null && r.round === room.round && n > seen && (r.players || {})[uid];
+    if (!fresh || (r.opts || {}).anim === false || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return render(r);
+    mixing = true;
+    if ($('prize').open) { queue = []; $('prize').close(); }
+    const before = new Set(r.drawn.slice(0, -1));
+    const left = Array.from({ length: 90 }, (_, i) => i + 1).filter(i => !before.has(i));
+    Mix.play(r.drawn[n - 1], left, () => { if (!$('mute').checked) FX.click(); }, () => { mixing = false; render(latest); });
   }
 
   function render(r) {
@@ -102,7 +125,13 @@
     const nextPrize = Tombola.PREMI.find(p => p.k > won);
     $('next').textContent = nextPrize ? 'Si gioca per: ' + nextPrize.nome : 'Tombola fatta! Partita finita';
 
-    $('cards').replaceChildren(...r.players[uid].cards.map((cells, i) => {
+    const mine = r.players[uid].cards || [];
+    const bancoOnly = !mine.length;
+    document.querySelector('[data-tab=mine]').hidden = bancoOnly;
+    document.querySelector('.tabs').classList.toggle('two', bancoOnly);
+    if (bancoOnly && tab === 'mine') showTab('board');
+
+    $('cards').replaceChildren(...mine.map((cells, i) => {
       const box = el('div', 'cartella'), grid = el('div', 'grid');
       box.append(el('h2', '', 'Cartella ' + (i + 1)), grid);
       cells.forEach(n => {
@@ -116,7 +145,7 @@
     $('board').replaceChildren(...Array.from({ length: 90 }, (_, i) => el('div', i + 1 === last ? 'hit new' : out.has(i + 1) ? 'hit' : '', i + 1)));
     const list = Object.entries(r.players).sort((a, b) => a[1].ts - b[1].ts);
     $('players').replaceChildren(...list.map(([id, p]) => {
-      const li = el('li'); li.append(el('b', '', p.name + (id === r.host ? ' (banco)' : '')), el('span', '', p.cards.length === 1 ? '1 cartella' : p.cards.length + ' cartelle'));
+      const li = el('li'); li.append(el('b', '', p.name + (id === r.host ? ' (banco)' : '')), el('span', '', !(p.cards || []).length ? 'solo banco' : p.cards.length === 1 ? '1 cartella' : p.cards.length + ' cartelle'));
       return li;
     }));
     const who = p => p.winners.map(w => w.name + ' (cartella ' + w.card + ')').join(', ');
@@ -128,6 +157,9 @@
     $('draw').textContent = won === 15 ? 'Partita finita' : 'Estrai';
     $('optVoice').checked = !!opts.voice;
     $('optSmorfia').checked = !!opts.smorfia;
+    $('optAnim').checked = opts.anim !== false;
+    $('optBanco').checked = bancoOnly;
+    $('optBanco').disabled = drawn.length > 0;
 
     if (fresh) {
       $('num').classList.remove('pop'); void $('num').offsetWidth; $('num').classList.add('pop');
@@ -171,18 +203,25 @@
 
   let drawing = false;
   $('draw').onclick = async () => {
-    if (drawing) return;
+    if (drawing || mixing) return;
     drawing = true; FX.unlock();
     await change(Tombola.estrai);
     setTimeout(() => drawing = false, 900);   // evita il doppio tocco
   };
   $('optVoice').onchange = e => change(r => (r.opts = { ...r.opts, voice: e.target.checked }, r));
   $('optSmorfia').onchange = e => change(r => (r.opts = { ...r.opts, smorfia: e.target.checked }, r));
+  $('optAnim').onchange = e => change(r => (r.opts = { ...r.opts, anim: e.target.checked }, r));
+  $('optBanco').onchange = e => {
+    const only = e.target.checked;
+    change(r => { if (!r.drawn) r.players[uid].cards = newCards(only ? 0 : ncards); return r; });
+    save('banco', only ? '1' : ''); $('banco').checked = only;
+    if (!only) showTab('mine');
+  };
   $('again').onclick = () => {
     if (!confirm('Cominciare una nuova partita con cartelle nuove?')) return;
     change(r => {
       r.round = (r.round || 1) + 1; r.drawn = null; r.prizes = null;
-      Object.values(r.players).forEach(p => p.cards = p.cards.map(() => Tombola.cartella()));
+      Object.values(r.players).forEach(p => p.cards = (p.cards || []).map(() => Tombola.cartella()));
       return r;
     });
     showTab('mine');
